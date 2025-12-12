@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "943276008220",
+    "project_id": "keshwani-digital",
+    "storage_bucket": "keshwani-digital.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:943276008220:android:25dd6bf203484e2da6d0d9",
+        "android_client_info": {
+          "package_name": "com.example.keshwani_digital"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUHjjoHcy11LVN7Mg50VgEMHCT2QNI5eA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

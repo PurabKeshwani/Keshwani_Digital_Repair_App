@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "keshwani-digital",
+  "private_key_id": "8c5b89c9ff8b88681f1465a833480bd68b44028d",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEugIBADANBgkqhkiG9w0BAQEFAASCBKQwggSgAgEAAoIBAQDE4C5UItotlWwL\na1p0bYFmJpbtMF1YP7U7cY6DQcgkUGrMfnqSYmJjensRn7iTDXG2ve5u/KPjywV6\nCxgZyTNgfIe/IYo60umIuUCKnU7nhWfH0oV880LaSYLm34e144e+5aS1GcoJv6I8\nyR5OxcynHpFEpOUblAE/uXSmKXcnYe8i5FaQlzOiylq27YvhzNc1tW+w0qH+qDzC\nlLkhMWo6vuneT8SlK9K2RIdJIsbrExhgNIpoJ+RQiFUq43YaBS3UgcYkTItQi11l\n+TgO2Lfa9L1LFLFr1yK/Fc0CZSt0dGGSEKuPDnRNOOSOngDSxgF6kueIIKL/MT+P\nsp8JYgWPAgMBAAECgf9hqtVQ5/lUo8v13kwBdlG7W2mEQXoNTY2a77rDYt7nJP3W\ndOhZtnUY5KopFBN84C6Jea/PX4Xue8k7wkUyhZ33P9AYAYuRoxA3w69BFMkQEh5q\nAwY19ngz0kQeRMYOddHh4grTzPdt3qOdhCiE65ubTI7EfwkppUL5WgeEZw21ewDT\niymQRKsLiOL9Q61FCqSHdh7nPI75J+Ce6hsBUjyQD68Y3LCCeLa9Zh1JR3rsuCvj\n+YWz5KxTxovUINtrrloRT60wJLlsyEUmNKTuwaZau82dq5XIYYsO9jYX3OoLo6N1\nvTMEMqMN9b6IDM7FQIskatFch67jMKAlzmbR//ECgYEA8VCTPnRxrccAdcQ+YEN8\nnuZCR++Nbuk5aMGxRJyqWAuax1ndJ/yX1bNOcXUFQGHbCZpIzbV1s//rvMEZs9G3\nfTIgX4x8yVWJmO93QtEPgw++3zv3TsuM7YrDBm54Ze3OwTBn9IGeLo7r7KOYC60/\nmpdyOzAd63OLOFx2Phee4tkCgYEA0NtLEdjCSMEszbfsUNdSaY26aYof/DxO4Ixl\nA8w8AEa60ZF1Ds6NfZfmQMtCR6MFeGDWv10ycF/VSpjObIOw65j7HQUGXAwgnk07\n0rHkQKovgKFPX7J/+dyg2JvWlVUnRXkWQJ3FofWJ2LD7MfsS3wmBgnWLsqwoBID6\nxHgCGqcCgYAtUNdFzDIo0w0IEIEyLJozcMQTpC2oHU31mSID43Otswgu1XZNcwbE\nT7a0YahJzdaHOBzh3GitE6seOBjuhrxxWz9vEf/BAzoiqR15Q68pCoTqgOVRO7JM\nTVmQVKBxa7X+22s6JDkjPx2Yw6Pi1XbzPetqp/+GXp1PSTW/NUpWCQKBgGzqv5Za\nBM+uNfA+RzXNZIP5Tkp1psKCrNu7O36khnHacNiTU4laPD1P9tq5ZSI4qMSjM7pu\nHrytrWyOja/XaW8jw2jZ0vwzstr7CgSRkqgKWGVrOhp82vJxlUwA0QHle2pmgC1I\nWeVhR/bCLO1esvOvYGOpayXNU70tihjlQKunAoGADr2vndk10P5l0cp6O0ySis3y\nd1A08srbw/YRE8ADjuf3y6I6klIfMWlpM6iJhul66Zk1wy+9fMJQ3ULTWofmFMuG\ncvgEwu2QZtQxsboyo+vm9En1APjvf1AQWTCfcrIEelw23RbqNVgYHux/zFVh+ECZ\n77oj6UzxH4LwXkT+7Qg=\n-----END PRIVATE KEY-----\n",
+  "client_email": "firebase-adminsdk-fbsvc@keshwani-digital.iam.gserviceaccount.com",
+  "client_id": "116775134521213507021",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/firebase-adminsdk-fbsvc%40keshwani-digital.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
