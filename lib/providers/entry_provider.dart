@@ -69,6 +69,27 @@ class EntryProvider with ChangeNotifier {
     }
   }
 
+  Future<void> updateEntry(EntryModel entry) async {
+    final index = _entries.indexWhere((e) => e.id == entry.id);
+    if (index != -1) {
+      final oldEntry = _entries[index];
+      _entries[index] = entry;
+      notifyListeners();
+
+      try {
+        await _supabase
+            .from('entries')
+            .update(entry.toMap())
+            .eq('id', entry.id);
+      } catch (e) {
+        debugPrint('Error updating entry: $e');
+        _entries[index] = oldEntry;
+        notifyListeners();
+        rethrow;
+      }
+    }
+  }
+
   Future<void> markAsCompleted(String id) async {
     final index = _entries.indexWhere((e) => e.id == id);
     if (index != -1) {

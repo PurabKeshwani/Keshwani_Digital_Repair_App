@@ -6,7 +6,8 @@ import '../providers/entry_provider.dart';
 import '../providers/auth_provider.dart';
 
 class AddEntryScreen extends StatefulWidget {
-  const AddEntryScreen({super.key});
+  final EntryModel? entry;
+  const AddEntryScreen({super.key, this.entry});
 
   @override
   State<AddEntryScreen> createState() => _AddEntryScreenState();
@@ -18,7 +19,33 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   @override
   void initState() {
     super.initState();
-    _mobileController.addListener(_onMobileChanged);
+    if (widget.entry != null) {
+      _nameController.text = widget.entry!.customerName;
+      _mobileController.text = widget.entry!.customerMobile;
+      _selectedDeviceType = widget.entry!.deviceType;
+      if (_selectedDeviceType == 'Other') {
+        _customDeviceController.text = widget.entry!.customDeviceName ?? '';
+      }
+      _priceController.text =
+          widget.entry!.estimatedPrice?.toInt().toString() ?? '';
+      _isWarranty = widget.entry!.isWarranty;
+
+      // Parse Accessories
+      if (widget.entry!.accessories != null) {
+        final parts = widget.entry!.accessories!.split(', ');
+        if (parts.contains('Charger')) {
+          _chargerIncluded = true;
+          parts.remove('Charger');
+        }
+        _otherAccessoriesController.text = parts.join(', ');
+      }
+
+      // Parse Issue (Assume simple for now, or just set text)
+      _issueController.text = widget.entry!.issue ?? '';
+      // Ideally parse chips from text if possible, but text source of truth
+    } else {
+      _mobileController.addListener(_onMobileChanged);
+    }
   }
 
   void _onMobileChanged() {
@@ -132,30 +159,53 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       }
       String? accessoriesString = items.isNotEmpty ? items.join(', ') : null;
 
-      final newEntry = EntryModel(
-        id: const Uuid().v4(),
-        customerName: _nameController.text,
-        customerMobile: _mobileController.text,
-        deviceType: _selectedDeviceType!,
-        customDeviceName: _selectedDeviceType == 'Other'
-            ? _customDeviceController.text
-            : null,
-        accessories: accessoriesString,
-        issue: _issueController.text, // Use final text (which includes chips)
-        estimatedPrice: double.tryParse(_priceController.text),
-        addedBy: Provider.of<AuthProvider>(context, listen: false).userName,
-        timestamp: DateTime.now(),
-        isWarranty: _isWarranty,
-      );
+      if (widget.entry == null) {
+        final newEntry = EntryModel(
+          id: const Uuid().v4(),
+          customerName: _nameController.text,
+          customerMobile: _mobileController.text,
+          deviceType: _selectedDeviceType!,
+          customDeviceName: _selectedDeviceType == 'Other'
+              ? _customDeviceController.text
+              : null,
+          accessories: accessoriesString,
+          issue: _issueController.text,
+          estimatedPrice: double.tryParse(_priceController.text),
+          addedBy: Provider.of<AuthProvider>(context, listen: false).userName,
+          timestamp: DateTime.now(),
+          isWarranty: _isWarranty,
+        );
 
-      provider.addEntry(newEntry);
+        provider.addEntry(newEntry);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${newEntry.customerName} added successfully'),
+            backgroundColor: Theme.of(context).primaryColor,
+          ),
+        );
+      } else {
+        // Update Logic
+        final updatedEntry = widget.entry!.copyWith(
+          customerName: _nameController.text,
+          customerMobile: _mobileController.text,
+          deviceType: _selectedDeviceType!,
+          customDeviceName: _selectedDeviceType == 'Other'
+              ? _customDeviceController.text
+              : null,
+          accessories: accessoriesString,
+          issue: _issueController.text,
+          estimatedPrice: double.tryParse(_priceController.text),
+          isWarranty: _isWarranty,
+        );
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${newEntry.customerName} added successfully'),
-          backgroundColor: Theme.of(context).primaryColor,
-        ),
-      );
+        provider.updateEntry(updatedEntry);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${updatedEntry.customerName} updated'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
       Navigator.of(context).pop();
     }
   }
@@ -178,7 +228,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     final surfaceColor = Theme.of(context).colorScheme.surface;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('NEW ENTRY'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(widget.entry == null ? 'NEW ENTRY' : 'EDIT ENTRY'),
+        centerTitle: true,
+      ),
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -577,7 +630,11 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: _submitForm,
-                        child: const Text('CREATE ENTRY'),
+                        child: Text(
+                          widget.entry == null
+                              ? 'CREATE ENTRY'
+                              : 'UPDATE ENTRY',
+                        ),
                       ),
                     ),
                   ],

@@ -560,77 +560,106 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 const Divider(color: Colors.white10, height: 32),
 
-                // DELETE ACTION
+                // EDIT ACTION (New)
                 _ActionButton(
-                  icon: Icons.delete_outline,
-                  label: 'DELETE ENTRY',
-                  color: Colors.red,
+                  icon: Icons.edit_outlined,
+                  label: 'EDIT ENTRY',
+                  color: Colors.blueAccent,
                   isOutlined: true,
                   isFullWidth: true,
-                  onTap: () async {
+                  onTap: () {
                     Navigator.pop(sheetContext);
-                    if (!context.mounted) return;
-
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        backgroundColor: const Color(0xFF1E1E1E),
-                        title: const Text(
-                          'Delete Entry?',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                        content: Text(
-                          'Permanently delete ${entry.customerName}?\nThis cannot be undone.',
-                          style: const TextStyle(color: Colors.white70),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: const Text('CANCEL'),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text(
-                              'DELETE',
-                              style: TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        ],
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => AddEntryScreen(entry: entry),
                       ),
                     );
+                  },
+                ),
+                const SizedBox(height: 16),
 
-                    if (confirm == true) {
-                      if (context.mounted) {
-                        try {
-                          await Provider.of<EntryProvider>(
-                            context,
-                            listen: false,
-                          ).deleteEntry(entry.id);
+                // DELETE ACTION
+                // -------------------------------------------------------------
+                // NEW CODE: Restrict delete to specific users
+                // -------------------------------------------------------------
+                if (['amit@gmail.com', 'rishabh@gmail.com'].contains(
+                  Provider.of<AuthProvider>(
+                    context,
+                    listen: false,
+                  ).currentUser?.email,
+                ))
+                  _ActionButton(
+                    icon: Icons.delete_outline,
+                    label: 'DELETE ENTRY',
+                    color: Colors.red,
+                    isOutlined: true,
+                    isFullWidth: true,
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      if (!context.mounted) return;
 
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('${entry.customerName} deleted'),
-                                backgroundColor: Colors.red,
-                                duration: const Duration(seconds: 2),
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          backgroundColor: const Color(0xFF1E1E1E),
+                          title: const Text(
+                            'Delete Entry?',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          content: Text(
+                            'Permanently delete ${entry.customerName}?\nThis cannot be undone.',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('CANCEL'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text(
+                                'DELETE',
+                                style: TextStyle(color: Colors.red),
                               ),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Delete failed: $e'),
-                                backgroundColor: Colors.red,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirm == true) {
+                        if (context.mounted) {
+                          try {
+                            await Provider.of<EntryProvider>(
+                              context,
+                              listen: false,
+                            ).deleteEntry(entry.id);
+
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '${entry.customerName} deleted',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Delete failed: $e'),
+                                  backgroundColor: Colors.red,
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
                           }
                         }
                       }
-                    }
-                  },
-                ),
+                    },
+                  ),
               ],
             ),
           ),
@@ -904,21 +933,41 @@ class _PendingList extends StatelessWidget {
           (e.estimatedPrice?.toString().contains(q) ?? false);
     }).toList();
 
+    Future<void> _refresh() async {
+      await provider.fetchEntries();
+    }
+
     if (entries.isEmpty) {
-      return const _EmptyState(
-        icon: Icons.hourglass_empty,
-        message: 'No matching tasks',
+      return RefreshIndicator(
+        onRefresh: _refresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: const _EmptyState(
+                  icon: Icons.hourglass_empty,
+                  message: 'No matching tasks',
+                ),
+              ),
+            );
+          },
+        ),
       );
     }
 
-    return GroupedEntryList(
-      entries: entries,
-      itemBuilder: (context, entry) {
-        return _SwipeableEntryCard(
-          entry: entry,
-          onLongPress: () => showContact(entry),
-        );
-      },
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: GroupedEntryList(
+        entries: entries,
+        itemBuilder: (context, entry) {
+          return _SwipeableEntryCard(
+            entry: entry,
+            onLongPress: () => showContact(entry),
+          );
+        },
+      ),
     );
   }
 }
@@ -965,61 +1014,81 @@ class _CompletedList extends StatelessWidget {
           (e.estimatedPrice?.toString().contains(q) ?? false);
     }).toList();
 
-    if (entries.isEmpty) {
-      return const _EmptyState(
-        icon: Icons.task_alt,
-        message: 'No matching history',
-      );
+    Future<void> _refresh() async {
+      await provider.fetchEntries();
     }
 
-    return GroupedEntryList(
-      entries: entries,
-      itemBuilder: (context, entry) {
-        return Dismissible(
-          key: Key(entry.id),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              color: primaryOrange.withOpacity(0.8),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: primaryOrange),
-            ),
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text(
-                  'MOVE TO PENDING',
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.0,
-                  ),
+    if (entries.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _refresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: const _EmptyState(
+                  icon: Icons.task_alt,
+                  message: 'No matching history',
                 ),
-                SizedBox(width: 12),
-                Icon(Icons.undo, color: Colors.black, size: 28),
-              ],
-            ),
-          ),
-          onDismissed: (direction) {
-            provider.markAsPending(entry.id);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('${entry.customerName} moved back to Pending'),
-                backgroundColor: primaryOrange,
-                duration: const Duration(seconds: 2),
               ),
             );
           },
-          child: _EntryCard(
-            entry: entry,
-            isReadOnly: true,
-            onLongPress: () => showContact(entry),
-          ),
-        );
-      },
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: GroupedEntryList(
+        entries: entries,
+        itemBuilder: (context, entry) {
+          return Dismissible(
+            key: Key(entry.id),
+            direction: DismissDirection.endToStart,
+            background: Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: primaryOrange.withOpacity(0.8),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: primaryOrange),
+              ),
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    'MOVE TO PENDING',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Icon(Icons.undo, color: Colors.black, size: 28),
+                ],
+              ),
+            ),
+            onDismissed: (direction) {
+              provider.markAsPending(entry.id);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('${entry.customerName} moved back to Pending'),
+                  backgroundColor: primaryOrange,
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+            child: _EntryCard(
+              entry: entry,
+              isReadOnly: true,
+              onLongPress: () => showContact(entry),
+            ),
+          );
+        },
+      ),
     );
   }
 }
