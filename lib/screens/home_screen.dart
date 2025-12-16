@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/rendering.dart';
+import 'dart:ui' as ui;
+import 'dart:typed_data';
+import '../widgets/print_label_preview.dart';
+import '../services/printing_service.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import 'package:intl/intl.dart';
 import '../providers/entry_provider.dart';
 import '../providers/auth_provider.dart';
 import 'add_entry_screen.dart';
 import '../models/entry_model.dart';
 import '../models/service_center_model.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/notification_service.dart';
 import '../widgets/grouped_entry_list.dart';
@@ -27,11 +34,43 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    // Safe init for printer to avoid release crashes on Android 12+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initPrinterSafe();
+    });
+
     _searchController.addListener(() {
       setState(() {
         _searchQuery = _searchController.text;
       });
     });
+  }
+
+  Future<void> _initPrinterSafe() async {
+    try {
+      // Check permissions without requesting them immediately (to avoid spamming user)
+      // On Android 12+, we need BLUETOOTH_CONNECT.
+      // On older versions, BLUETOOTH is normal permission.
+      // We only auto-connect if we have permission.
+      bool hasPermission = false;
+      if (await Permission.bluetoothConnect.status.isGranted) {
+        hasPermission = true;
+      } else if (await Permission.bluetooth.status.isGranted) {
+        hasPermission = true;
+      }
+
+      if (hasPermission) {
+        final printing = PrintingService();
+        printing.init();
+        printing.checkConnection();
+      } else {
+        debugPrint(
+          "Skipping auto-connect: Bluetooth permission not granted yet.",
+        );
+      }
+    } catch (e) {
+      debugPrint("Printer init error: $e");
+    }
   }
 
   @override
@@ -793,6 +832,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: const Icon(Icons.settings, color: Colors.white, size: 28),
                 itemBuilder: (context) => [
                   const PopupMenuItem(
+                    value: 'printer_connect',
+                    child: Row(
+                      children: [
+                        Icon(Icons.print, color: Colors.blueAccent),
+                        SizedBox(width: 8),
+                        Text('Connect Printer'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
                     value: 'biometric',
                     child: Text('Biometric Settings (Soon)'),
                   ),
@@ -815,7 +864,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
                 onSelected: (value) async {
-                  if (value == 'logout') {
+                  if (value == 'printer_connect') {
+                    _showPrinterManagementDialog(context);
+                  } else if (value == 'logout') {
                     Provider.of<AuthProvider>(context, listen: false).signOut();
                   } else if (value == 'sync_token') {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -865,12 +916,14 @@ class _HomeScreenState extends State<HomeScreen> {
             _PendingList(
               searchQuery: _searchQuery,
               selectedDateRange: _selectedDateRange,
-              showContact: (e) => _showEntryActionSheet(context, e),
+              onShowContact: (e) => _showEntryActionSheet(context, e),
+              onDoubleTap: (e) => _handleEntryPrint(context, e),
             ),
             _CompletedList(
               searchQuery: _searchQuery,
               selectedDateRange: _selectedDateRange,
-              showContact: (e) => _showEntryActionSheet(context, e),
+              onShowContact: (e) => _showEntryActionSheet(context, e),
+              onDoubleTap: (e) => _handleEntryPrint(context, e),
             ),
           ],
         ),
@@ -889,17 +942,177 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Future<void> _showPrinterManagementDialog(BuildContext context) async {
+    final service = PrintingService();
+    final connectedDevice = service.connectedDevice;
+    final isConnected = await service.isConnected;
+
+    if (!mounted) return;
+
+    if (isConnected && connectedDevice != null) {
+      // Already Connected State
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1E1E1E),
+          title: const Text(
+            'Printer Status',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.check_circle, color: Colors.green, size: 64),
+              const SizedBox(height: 16),
+              const Text(
+                'Connected to:',
+                style: TextStyle(color: Colors.white70),
+              ),
+              Text(
+                connectedDevice.name.isEmpty ? 'Unknown' : connectedDevice.name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                connectedDevice.address,
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.5),
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('CLOSE'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                await service.disconnect();
+                if (mounted) Navigator.pop(ctx);
+                if (mounted) _showPrinterManagementDialog(context); // Refresh
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              child: const Text('DISCONNECT'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      // Not Connected State - Scan & Connect
+      await _scanAndSelectPrinter(context);
+    }
+  }
+
+  // Reusable Scan Logic
+  Future<void> _scanAndSelectPrinter(
+    BuildContext context, {
+    EntryModel? entry,
+  }) async {
+    // 1. Permission Check
+    Map<Permission, PermissionStatus> statuses = await [
+      Permission.bluetooth,
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.location,
+    ].request();
+
+    if (statuses.values.every((status) => status.isGranted)) {
+      if (!mounted) return;
+
+      // Show Loading / Scanning
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => const Center(child: CircularProgressIndicator()),
+      );
+
+      final printingService = PrintingService();
+      List<PrinterDevice> devices = []; // Updated type
+
+      try {
+        devices = await printingService.getDevices();
+      } catch (e) {
+        print("Error scanning: $e");
+      }
+
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading
+
+      if (devices.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No paired devices found')),
+          );
+        }
+        return;
+      }
+
+      // Show Printer Selection Dialog
+      await showDialog(
+        context: context,
+        builder: (ctx) =>
+            _PrinterSelectionDialog(devices: devices, entry: entry),
+      );
+    } else {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Permission Required'),
+            content: const Text(
+              'Bluetooth and Location permissions are needed to connect to the printer.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => openAppSettings(),
+                child: const Text('SETTINGS'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('CANCEL'),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+  }
+
+  // Renamed & Updated Printing Logic
+  Future<void> _handleEntryPrint(BuildContext context, EntryModel entry) async {
+    final service = PrintingService();
+    // Check if already connected
+    if (await service.isConnected && service.connectedDevice != null) {
+      // Connected: Show Preview
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => _PrintPreviewDialog(entry: entry),
+      );
+    } else {
+      // Connect first
+      await _scanAndSelectPrinter(context, entry: entry);
+    }
+  }
 }
 
 class _PendingList extends StatelessWidget {
   final String searchQuery;
   final DateTimeRange? selectedDateRange;
-  final Function(EntryModel) showContact;
+  final ValueChanged<EntryModel> onShowContact;
+  final ValueChanged<EntryModel> onDoubleTap; // New Callback
 
   const _PendingList({
     required this.searchQuery,
     this.selectedDateRange,
-    required this.showContact,
+    required this.onShowContact,
+    required this.onDoubleTap,
   });
 
   @override
@@ -962,9 +1175,12 @@ class _PendingList extends StatelessWidget {
       child: GroupedEntryList(
         entries: entries,
         itemBuilder: (context, entry) {
-          return _SwipeableEntryCard(
-            entry: entry,
-            onLongPress: () => showContact(entry),
+          return GestureDetector(
+            onDoubleTap: () => onDoubleTap(entry),
+            child: _SwipeableEntryCard(
+              entry: entry,
+              onLongPress: () => onShowContact(entry),
+            ),
           );
         },
       ),
@@ -975,12 +1191,14 @@ class _PendingList extends StatelessWidget {
 class _CompletedList extends StatelessWidget {
   final String searchQuery;
   final DateTimeRange? selectedDateRange;
-  final Function(EntryModel) showContact;
+  final ValueChanged<EntryModel> onShowContact;
+  final ValueChanged<EntryModel> onDoubleTap;
 
   const _CompletedList({
     required this.searchQuery,
     this.selectedDateRange,
-    required this.showContact,
+    required this.onShowContact,
+    required this.onDoubleTap,
   });
 
   @override
@@ -1043,48 +1261,53 @@ class _CompletedList extends StatelessWidget {
       child: GroupedEntryList(
         entries: entries,
         itemBuilder: (context, entry) {
-          return Dismissible(
-            key: Key(entry.id),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: primaryOrange.withOpacity(0.8),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: primaryOrange),
-              ),
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    'MOVE TO PENDING',
-                    style: TextStyle(
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Icon(Icons.undo, color: Colors.black, size: 28),
-                ],
-              ),
-            ),
-            onDismissed: (direction) {
-              provider.markAsPending(entry.id);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('${entry.customerName} moved back to Pending'),
-                  backgroundColor: primaryOrange,
-                  duration: const Duration(seconds: 2),
+          return GestureDetector(
+            onDoubleTap: () => onDoubleTap(entry),
+            child: Dismissible(
+              key: Key(entry.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: primaryOrange.withOpacity(0.8),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: primaryOrange),
                 ),
-              );
-            },
-            child: _EntryCard(
-              entry: entry,
-              isReadOnly: true,
-              onLongPress: () => showContact(entry),
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      'MOVE TO PENDING',
+                      style: TextStyle(
+                        color: Colors.black,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    SizedBox(width: 12),
+                    Icon(Icons.undo, color: Colors.black, size: 28),
+                  ],
+                ),
+              ),
+              onDismissed: (direction) {
+                provider.markAsPending(entry.id);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      '${entry.customerName} moved back to Pending',
+                    ),
+                    backgroundColor: primaryOrange,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              },
+              child: _EntryCard(
+                entry: entry,
+                isReadOnly: true,
+                onLongPress: () => onShowContact(entry),
+              ),
             ),
           );
         },
@@ -1898,6 +2121,241 @@ class _ActionButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PrinterSelectionDialog extends StatefulWidget {
+  final List<PrinterDevice> devices;
+  final EntryModel? entry; // Nullable for Connect-Only mode
+
+  const _PrinterSelectionDialog({Key? key, required this.devices, this.entry})
+    : super(key: key);
+
+  @override
+  State<_PrinterSelectionDialog> createState() =>
+      _PrinterSelectionDialogState();
+}
+
+class _PrinterSelectionDialogState extends State<_PrinterSelectionDialog> {
+  bool _isPrinting = false;
+
+  Future<void> _handlePrint(PrinterDevice device) async {
+    setState(() => _isPrinting = true);
+
+    try {
+      final service = PrintingService();
+
+      // Show printing snackbar
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.entry != null
+                  ? 'Connecting & Predicting...'
+                  : 'Connecting...',
+            ),
+            duration: const Duration(milliseconds: 1500),
+          ),
+        );
+      }
+
+      // Connect to printer
+      final success = await service.connect(device);
+
+      if (success) {
+        if (mounted) {
+          Navigator.pop(context); // Close dialog on success
+
+          if (widget.entry != null) {
+            // After connection, show preview for printing
+            showDialog(
+              context: context,
+              builder: (ctx) => _PrintPreviewDialog(entry: widget.entry!),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Printer Connected'),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
+        }
+      } else {
+        throw "Failed to connect";
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Connection failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPrinting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1E1E1E),
+      title: const Text(
+        'Select Printer',
+        style: TextStyle(color: Colors.white),
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: widget.devices.length,
+          separatorBuilder: (config, index) =>
+              const Divider(color: Colors.white10),
+          itemBuilder: (context, index) {
+            final device = widget.devices[index];
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.print, color: Colors.blueAccent),
+              title: Text(
+                device.name.isEmpty ? 'Unknown Device' : device.name,
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Text(
+                device.address,
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.5),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: _isPrinting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(
+                      Icons.arrow_forward_ios,
+                      color: Colors.white54,
+                      size: 16,
+                    ),
+              onTap: _isPrinting ? null : () => _handlePrint(device),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isPrinting ? null : () => Navigator.pop(context),
+          child: const Text('CANCEL'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PrintPreviewDialog extends StatefulWidget {
+  final EntryModel entry;
+
+  const _PrintPreviewDialog({required this.entry});
+
+  @override
+  State<_PrintPreviewDialog> createState() => _PrintPreviewDialogState();
+}
+
+class _PrintPreviewDialogState extends State<_PrintPreviewDialog> {
+  final GlobalKey _previewKey = GlobalKey();
+  bool _isPrinting = false;
+
+  Future<Uint8List> _captureLabelAsImage() async {
+    try {
+      RenderRepaintBoundary boundary =
+          _previewKey.currentContext!.findRenderObject()
+              as RenderRepaintBoundary;
+      // Use higher pixel ratio for better QR code quality
+      ui.Image image = await boundary.toImage(pixelRatio: 5.0);
+      ByteData? byteData = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      return byteData!.buffer.asUint8List();
+    } catch (e) {
+      throw Exception("Error capturing image: $e");
+    }
+  }
+
+  Future<void> _print(BuildContext context) async {
+    setState(() => _isPrinting = true);
+    try {
+      final imageBytes = await _captureLabelAsImage();
+      final service = PrintingService();
+      await service.printImage(imageBytes);
+
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Printed successfully')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPrinting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1E1E1E),
+      title: const Text('Print Preview', style: TextStyle(color: Colors.white)),
+      content: SingleChildScrollView(
+        child: Column(
+          children: [
+            const Text(
+              'Label Preview (5cm x 2.5cm)',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 16),
+            // Preview
+            Center(
+              child: PrintLabelPreview(
+                entry: widget.entry,
+                previewKey: _previewKey,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('CANCEL'),
+        ),
+        ElevatedButton.icon(
+          onPressed: _isPrinting ? null : () => _print(context),
+          icon: _isPrinting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.print),
+          label: const Text('Print as Image'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.blue,
+            foregroundColor: Colors.white,
+          ),
+        ),
+      ],
     );
   }
 }
