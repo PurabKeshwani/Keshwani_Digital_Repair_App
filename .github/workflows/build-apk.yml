@@ -12,33 +12,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Debug package path
-        run: |
-          echo "Current directory:"
-          pwd
-
-          echo "Current commit:"
-          git rev-parse HEAD
-
-          echo "Root files:"
-          ls -la
-
-          echo "Package directory:"
-          ls -la packages/flutter_printlink
-
-          echo "Checking package pubspec:"
-          test -f packages/flutter_printlink/pubspec.yaml && echo "FOUND" || (echo "NOT FOUND" && exit 1)
-
-          echo "Dependency declaration:"
-          grep -A 5 -B 2 "flutter_printlink" pubspec.yaml
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
 
-      - name: Flutter version
-        run: flutter --version
+      - name: Verify Java and Flutter
+        run: |
+          java -version
+          flutter --version
+
+      - name: Verify package
+        run: |
+          test -f packages/flutter_printlink/pubspec.yaml
+          echo "flutter_printlink package found!"
 
       - name: Install dependencies
         run: flutter pub get
