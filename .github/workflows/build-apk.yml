@@ -31,7 +31,6 @@ jobs:
         run: |
           java -version
           flutter --version
-          flutter doctor -v
 
       - name: Verify local package
         run: |
@@ -42,8 +41,19 @@ jobs:
         run: flutter pub get
 
       - name: Show app_links dependency tree
+        run: flutter pub deps --style=compact | grep -C 3 app_links || true
+
+      - name: Fix blue_thermal_printer namespace
         run: |
-          flutter pub deps --style=compact | grep -C 3 app_links || true
+          PLUGIN_DIR="$HOME/.pub-cache/hosted/pub.dev/blue_thermal_printer-1.2.3/android"
+          GRADLE_FILE="$PLUGIN_DIR/build.gradle"
+
+          if ! grep -q 'namespace' "$GRADLE_FILE"; then
+            sed -i "/^android[[:space:]]*{/a\\    namespace 'com.example.blue_thermal_printer'" "$GRADLE_FILE"
+          fi
+
+          echo "Patched plugin Gradle file:"
+          cat "$GRADLE_FILE"
 
       - name: Build Release APK
         run: flutter build apk --release
