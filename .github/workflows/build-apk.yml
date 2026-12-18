@@ -43,17 +43,22 @@ jobs:
       - name: Show app_links dependency tree
         run: flutter pub deps --style=compact | grep -C 3 app_links || true
 
-      - name: Fix blue_thermal_printer namespace
+      - name: Fix blue_thermal_printer compatibility
         run: |
           PLUGIN_DIR="$HOME/.pub-cache/hosted/pub.dev/blue_thermal_printer-1.2.3/android"
-          GRADLE_FILE="$PLUGIN_DIR/build.gradle"
 
+          GRADLE_FILE="$PLUGIN_DIR/build.gradle"
+          MANIFEST_FILE="$PLUGIN_DIR/src/main/AndroidManifest.xml"
+
+          # Add namespace if missing
           if ! grep -q 'namespace' "$GRADLE_FILE"; then
-            sed -i "/^android[[:space:]]*{/a\\    namespace 'com.example.blue_thermal_printer'" "$GRADLE_FILE"
+            sed -i "/^android[[:space:]]*{/a\\    namespace 'id.kakzaki.blue_thermal_printer'" "$GRADLE_FILE"
           fi
 
-          echo "Patched plugin Gradle file:"
-          cat "$GRADLE_FILE"
+          # Remove obsolete package attribute from manifest
+          sed -i 's/package="id.kakzaki.blue_thermal_printer"//' "$MANIFEST_FILE"
+
+          echo "Plugin Gradle and Manifest patched successfully."
 
       - name: Build Release APK
         run: flutter build apk --release
