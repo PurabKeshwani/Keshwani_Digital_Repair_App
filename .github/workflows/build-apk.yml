@@ -16,7 +16,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -25,23 +25,27 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - name: Verify environment
         run: |
           java -version
           flutter --version
-          echo "Gradle distribution:"
-          cat android/gradle/wrapper/gradle-wrapper.properties
+          flutter doctor -v
 
-      - name: Verify package
+      - name: Verify local package
         run: |
           test -f packages/flutter_printlink/pubspec.yaml
-          echo "Package found!"
+          echo "flutter_printlink package found"
 
-      - name: Install dependencies
+      - name: Get dependencies
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Show app_links dependency tree
+        run: |
+          flutter pub deps --style=compact | grep -C 3 app_links || true
+
+      - name: Build Release APK
         run: flutter build apk --release
 
       - name: Upload APK
