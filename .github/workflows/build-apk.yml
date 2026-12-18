@@ -1,0 +1,54 @@
+
+name: Build Flutter APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Debug package path
+        run: |
+          echo "Current directory:"
+          pwd
+
+          echo "Current commit:"
+          git rev-parse HEAD
+
+          echo "Root files:"
+          ls -la
+
+          echo "Package directory:"
+          ls -la packages/flutter_printlink
+
+          echo "Checking package pubspec:"
+          test -f packages/flutter_printlink/pubspec.yaml && echo "FOUND" || (echo "NOT FOUND" && exit 1)
+
+          echo "Dependency declaration:"
+          grep -A 5 -B 2 "flutter_printlink" pubspec.yaml
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
