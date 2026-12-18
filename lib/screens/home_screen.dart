@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../services/printing_service.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/foundation.dart'; // For kIsWeb
 
 import 'package:intl/intl.dart';
 import '../providers/entry_provider.dart';
 import '../providers/auth_provider.dart';
 import 'add_entry_screen.dart';
+import 'edit_options_screen.dart';
 import '../models/entry_model.dart';
 
 import 'package:url_launcher/url_launcher.dart';
@@ -827,6 +829,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
           actions: [
             if (!_isSearching) ...[
+              if (kIsWeb)
+                IconButton(
+                  onPressed: () {
+                    Provider.of<EntryProvider>(
+                      context,
+                      listen: false,
+                    ).fetchEntries();
+                  },
+                  icon: const Icon(
+                    Icons.refresh,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                  tooltip: 'Refresh',
+                ),
               IconButton(
                 onPressed: _startSearch,
                 icon: const Icon(Icons.search, color: Colors.white, size: 28),
@@ -841,6 +858,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         Icon(Icons.print, color: Colors.blueAccent),
                         SizedBox(width: 8),
                         Text('Connect Printer'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'edit_options',
+                    child: Row(
+                      children: [
+                        Icon(Icons.tune, color: Color(0xFFFF6D00)),
+                        SizedBox(width: 8),
+                        Text('Edit Options'),
                       ],
                     ),
                   ),
@@ -869,6 +896,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: (value) async {
                   if (value == 'printer_connect') {
                     _showPrinterManagementDialog(context);
+                  } else if (value == 'edit_options') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => const EditOptionsScreen(),
+                      ),
+                    );
                   } else if (value == 'logout') {
                     Provider.of<AuthProvider>(context, listen: false).signOut();
                   } else if (value == 'sync_token') {
