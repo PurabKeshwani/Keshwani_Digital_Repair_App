@@ -18,30 +18,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
 
-      - name: Verify Java and Flutter
+      - name: Verify environment
         run: |
           java -version
           flutter --version
+          echo "Gradle distribution:"
+          cat android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Verify package
         run: |
           test -f packages/flutter_printlink/pubspec.yaml
-          echo "flutter_printlink package found!"
+          echo "Package found!"
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build APK
+      - name: Build release APK
         run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: release-apk
+          name: Keshwani-Computers-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14
